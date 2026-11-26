@@ -177,7 +177,7 @@ make_boost_tree_catboost <- function() {
     eng = "catboost",
     parsnip = "learn_rate",
     original = "learning_rate",
-    func = list(pkg = "dials", fun = "learn_rate"),
+    func = list(pkg = "dials", fun = "learn_rate", range = c(-3, -1 / 2)),
     has_submodel = FALSE
   )
 
@@ -204,7 +204,7 @@ make_boost_tree_catboost <- function() {
     eng = "catboost",
     parsnip = "sample_size",
     original = "subsample",
-    func = list(pkg = "dials", fun = "sample_prop"),
+    func = list(pkg = "dials", fun = "sample_prop", range = c(0.5, 1.0)),
     has_submodel = FALSE
   )
 
@@ -214,6 +214,43 @@ make_boost_tree_catboost <- function() {
     parsnip = "stop_iter",
     original = "early_stopping_rounds",
     func = list(pkg = "dials", fun = "stop_iter"),
+    has_submodel = FALSE
+  )
+
+  ## engine arguments
+  parsnip::set_model_arg(
+    model = "boost_tree",
+    eng = "catboost",
+    parsnip = "l2_leaf_reg",
+    original = "l2_leaf_reg",
+    func = list(pkg = "dials", fun = "l2_leaf_reg"),
+    has_submodel = FALSE
+  )
+
+  parsnip::set_model_arg(
+    model = "boost_tree",
+    eng = "catboost",
+    parsnip = "max_leaves",
+    original = "max_leaves",
+    func = list(pkg = "dials", fun = "max_leaves"),
+    has_submodel = FALSE
+  )
+
+  parsnip::set_model_arg(
+    model = "boost_tree",
+    eng = "catboost",
+    parsnip = "grow_policy",
+    original = "grow_policy",
+    func = list(pkg = "dials", fun = "grow_policy"),
+    has_submodel = FALSE
+  )
+
+  parsnip::set_model_arg(
+    model = "boost_tree",
+    eng = "catboost",
+    parsnip = "one_hot_max_size",
+    original = "one_hot_max_size",
+    func = list(pkg = "dials", fun = "one_hot_max_size"),
     has_submodel = FALSE
   )
 }

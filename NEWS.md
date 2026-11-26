@@ -1,3 +1,9 @@
+# bonsai 0.5.0
+
+## Improvements
+
+* Engine-specific tuning parameters are now registered with parsnip: `num_leaves`, `lambda_l1`, `lambda_l2`, and `scale_pos_weight` for `boost_tree(engine = "lightgbm")`; `mincriterion`, `testtype`, and `teststat` for `decision_tree()` and `rand_forest()` with the `"partykit"` engine; and `split_min_stat` for `rand_forest(engine = "aorsf")`. The tuning ranges for `learn_rate` and `sample_size` with the lightgbm and catboost engines are now also set in bonsai, and `rand_forest(engine = "partykit")` no longer reports a spurious `tree_depth` tuning parameter.
+
 # bonsai 0.4.1
 
 ## Bug Fixes
@@ -7,6 +13,12 @@
 * catboost tuning parameters were updates: (#119)
   - Fixed a bug in `mtry`; it used the parsnip name `mtry_prop`.
   - Enabled model arguments for `min_n`, `sample_size`, and `stop_iter`. `min_n` is only enabled for GPU computations. 
+  
+* Bug fixed to enable early stopping with catboost models (#125).
+
+* A bug was fixed so that `objective` can be successfully passed for catboost models (#125).
+
+* Better errors are produce for catboost when there are argument name conflcts (#125).
   
 # bonsai 0.4.0
 

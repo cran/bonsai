@@ -492,6 +492,112 @@ test_that("multi_predict() works for catboost regression", {
   expect_false(all(pred_tbl$.pred == pred_tbl$.pred[1]))
 })
 
+test_that("catboost does not inject loss_function when objective is already set", {
+  skip_if_not_installed("catboost")
+  skip_if_not_installed("modeldata")
+
+  library(catboost)
+
+  data("penguins", package = "modeldata")
+  penguins <- penguins[complete.cases(penguins), ]
+
+  # regression with objective alias — must not produce the CatBoost hard-error
+  # "Only one of the parameters [loss_function, objective] should be initialized"
+  expect_no_error({
+    bst <- train_catboost(
+      x = penguins[, c("bill_length_mm", "bill_depth_mm")],
+      y = penguins[["bill_length_mm"]],
+      objective = "MAE",
+      iterations = 5,
+      allow_writing_files = FALSE
+    )
+  })
+
+  # classification with objective alias
+  expect_no_error({
+    bst <- train_catboost(
+      x = penguins[, c("bill_length_mm", "bill_depth_mm")],
+      y = penguins[["species"]],
+      objective = "MultiClass",
+      iterations = 5,
+      allow_writing_files = FALSE
+    )
+  })
+})
+
+test_that("catboost errors on synonym aliases passed to set_engine()", {
+  skip_if_not_installed("catboost")
+  skip_if_not_installed("modeldata")
+
+  data("penguins", package = "modeldata")
+  penguins <- penguins[complete.cases(penguins), ]
+
+  expect_error(
+    train_catboost(
+      x = penguins[, c("bill_length_mm", "bill_depth_mm")],
+      y = penguins[["bill_length_mm"]],
+      n_estimators = 100,
+      allow_writing_files = FALSE
+    ),
+    regexp = "alias for a main model argument"
+  )
+
+  expect_error(
+    train_catboost(
+      x = penguins[, c("bill_length_mm", "bill_depth_mm")],
+      y = penguins[["bill_length_mm"]],
+      eta = 0.1,
+      allow_writing_files = FALSE
+    ),
+    regexp = "alias for a main model argument"
+  )
+})
+
+test_that("stop_iter is functional when validation is supplied", {
+  skip_if_not_installed("catboost")
+  skip_if_not_installed("modeldata")
+
+  library(catboost)
+
+  data("penguins", package = "modeldata")
+  penguins <- penguins[complete.cases(penguins), ]
+
+  # direct API: early stopping with a proper holdout
+  set.seed(1)
+  expect_no_error({
+    bst <- train_catboost(
+      x = penguins[, c("bill_length_mm", "bill_depth_mm")],
+      y = penguins[["bill_length_mm"]],
+      early_stopping_rounds = 5,
+      validation = 0.2,
+      iterations = 50,
+      allow_writing_files = FALSE
+    )
+  })
+
+  # fallback: early stopping with no explicit validation (uses training data)
+  set.seed(1)
+  expect_no_error({
+    bst2 <- train_catboost(
+      x = penguins[, c("bill_length_mm", "bill_depth_mm")],
+      y = penguins[["bill_length_mm"]],
+      early_stopping_rounds = 5,
+      iterations = 50,
+      allow_writing_files = FALSE
+    )
+  })
+
+  # parsnip interface
+  set.seed(1)
+  expect_no_error({
+    fit_es <-
+      boost_tree(trees = 50, stop_iter = 5) |>
+      set_engine("catboost", validation = 0.2) |>
+      set_mode("regression") |>
+      fit(bill_length_mm ~ ., data = penguins)
+  })
+})
+
 test_that("multi_predict() works for catboost classification", {
   skip_if_not_installed("catboost")
   skip_if_not_installed("modeldata")
@@ -577,4 +683,215 @@ test_that("multi_predict() works for catboost classification", {
     as.character(pred_tbl_binary[[".pred_class"]]) %in%
       levels(penguins[["sex"]])
   ))
+})
+
+test_that("train_catboost() validates argument ranges", {
+  skip_if_not_installed("catboost")
+
+  x <- mtcars[, -1]
+  y <- mtcars$mpg
+
+  expect_snapshot(error = TRUE, train_catboost(x, y, iterations = 0))
+  expect_snapshot(error = TRUE, train_catboost(x, y, iterations = Inf))
+  expect_snapshot(error = TRUE, train_catboost(x, y, learning_rate = -1))
+  expect_snapshot(error = TRUE, train_catboost(x, y, depth = 0))
+  expect_snapshot(error = TRUE, train_catboost(x, y, depth = 17))
+  expect_snapshot(error = TRUE, train_catboost(x, y, l2_leaf_reg = -1))
+  expect_snapshot(error = TRUE, train_catboost(x, y, random_strength = -1))
+  expect_snapshot(error = TRUE, train_catboost(x, y, bagging_temperature = -1))
+  expect_snapshot(error = TRUE, train_catboost(x, y, rsm = 1.5))
+  expect_snapshot(error = TRUE, train_catboost(x, y, validation = 1))
+})
+
+test_that("train_catboost() checks parameter constraints", {
+  skip_if_not_installed("catboost")
+
+  x <- mtcars[, -1]
+  y <- mtcars$mpg
+  iris_x <- iris[, 1:4]
+  iris_y <- iris$Species
+
+  # grow policy ----------------------------------------------------------------
+  expect_snapshot(
+    error = TRUE,
+    train_catboost(x, y, iterations = 2, max_leaves = 8)
+  )
+  expect_snapshot(
+    error = TRUE,
+    train_catboost(
+      x,
+      y,
+      iterations = 2,
+      max_leaves = 8,
+      grow_policy = "Depthwise"
+    )
+  )
+  expect_no_condition(
+    train_catboost(
+      x,
+      y,
+      iterations = 2,
+      max_leaves = 8,
+      grow_policy = "Lossguide",
+      allow_writing_files = FALSE
+    )
+  )
+
+  expect_snapshot_warning(
+    train_catboost(
+      x,
+      y,
+      iterations = 2,
+      min_data_in_leaf = 5,
+      allow_writing_files = FALSE
+    )
+  )
+  expect_no_condition(
+    train_catboost(
+      x,
+      y,
+      iterations = 2,
+      min_data_in_leaf = 5,
+      grow_policy = "Depthwise",
+      allow_writing_files = FALSE
+    )
+  )
+
+  # bootstrap ------------------------------------------------------------------
+  expect_snapshot(
+    error = TRUE,
+    train_catboost(iris_x, iris_y, iterations = 2, subsample = 0.5)
+  )
+  expect_snapshot(
+    error = TRUE,
+    train_catboost(
+      x,
+      y,
+      iterations = 2,
+      subsample = 0.5,
+      bootstrap_type = "No"
+    )
+  )
+  expect_no_condition(
+    train_catboost(
+      iris_x,
+      iris_y,
+      iterations = 2,
+      subsample = 0.5,
+      bootstrap_type = "MVS",
+      allow_writing_files = FALSE
+    )
+  )
+
+  expect_snapshot(
+    error = TRUE,
+    train_catboost(
+      x,
+      y,
+      iterations = 2,
+      bagging_temperature = 2,
+      bootstrap_type = "Bernoulli"
+    )
+  )
+  expect_snapshot_warning(
+    train_catboost(
+      x,
+      y,
+      iterations = 2,
+      bagging_temperature = 2,
+      allow_writing_files = FALSE
+    )
+  )
+  expect_no_condition(
+    train_catboost(
+      iris_x,
+      iris_y,
+      iterations = 2,
+      bagging_temperature = 2,
+      allow_writing_files = FALSE
+    )
+  )
+
+  # the default `bagging_temperature` is not passed, so these bootstrap types
+  # can be used
+  expect_no_condition(
+    train_catboost(
+      x,
+      y,
+      iterations = 2,
+      bootstrap_type = "Bernoulli",
+      subsample = 0.5,
+      allow_writing_files = FALSE
+    )
+  )
+  expect_no_condition(
+    train_catboost(
+      x,
+      y,
+      iterations = 2,
+      bootstrap_type = "No",
+      allow_writing_files = FALSE
+    )
+  )
+
+  # one-hot encoding -----------------------------------------------------------
+  expect_snapshot_warning(
+    train_catboost(
+      x,
+      y,
+      iterations = 2,
+      one_hot_max_size = 4,
+      allow_writing_files = FALSE
+    )
+  )
+  x_fac <- x
+  x_fac$cyl <- factor(x_fac$cyl)
+  expect_no_condition(
+    train_catboost(
+      x_fac,
+      y,
+      iterations = 2,
+      one_hot_max_size = 4,
+      allow_writing_files = FALSE
+    )
+  )
+})
+
+test_that("catboost_bootstrap_type() mirrors catboost defaults", {
+  expect_identical(catboost_bootstrap_type(list(loss_function = "RMSE")), "MVS")
+  expect_identical(
+    catboost_bootstrap_type(list(loss_function = "MultiClass")),
+    "Bayesian"
+  )
+  expect_identical(
+    catboost_bootstrap_type(list(objective = "MultiClassOneVsAll")),
+    "Bayesian"
+  )
+  expect_identical(
+    catboost_bootstrap_type(list(
+      loss_function = "MultiClass",
+      bootstrap_type = "Bernoulli"
+    )),
+    "Bernoulli"
+  )
+  expect_identical(
+    catboost_bootstrap_type(list(loss_function = "RMSE", task_type = "GPU")),
+    NA_character_
+  )
+})
+
+test_that("catboost tunable parameters", {
+  skip_if_not_installed("tune")
+
+  res <- boost_tree() |> set_engine("catboost") |> tune::tunable()
+  info <- rlang::set_names(res$call_info, res$name)
+
+  expect_equal(
+    info$learn_rate,
+    list(pkg = "dials", fun = "learn_rate", range = c(-3, -1 / 2))
+  )
+  expect_equal(
+    info$sample_size,
+    list(pkg = "dials", fun = "sample_prop", range = c(0.5, 1.0))
+  )
 })
